@@ -32,11 +32,12 @@ CalculatorApp (Stateful) ← guarda el tema
     └── CalculatorScreen (Stateful) ← guarda la expresión, el historial y el panel
         └── Scaffold → SafeArea → Column
             ├── CalculatorToolbar (Stateless)
-            ├── Expanded(flex: 4) → CalculatorDisplay (Stateless)
-            └── Expanded(flex: 5) → LayoutBuilder → Column
-                                    ├── SizeTransition → ScientificPad (Stateless)
-                                    └── Expanded → Keypad (Stateless)
-                                                   └── CalcButton × 23 (Stateless)
+            └── Expanded → Column (vertical)  o  Row (horizontal)
+                ├── Expanded → CalculatorDisplay (Stateless)
+                └── Expanded → LayoutBuilder → Column (vertical)  o  Row (horizontal)
+                               ├── SizeTransition → ScientificPad (Stateless)
+                               └── Expanded → Keypad (Stateless)
+                                              └── CalcButton × 23 (Stateless)
 ```
 
 La idea es que **solo dos widgets tengan estado** y los demás solo muestren datos. El estado vive en el padre y baja a los hijos como parámetros; los hijos avisan de los toques mediante funciones (*callbacks*).
@@ -110,28 +111,31 @@ La idea es que **solo dos widgets tengan estado** y los demás solo muestren dat
 
 La app usa **layouts flexibles** (`Column`, `Row`, `Expanded`, `LayoutBuilder`) en lugar de tamaños fijos en píxeles, así que se adapta a cualquier pantalla.
 
-### 5.1 Layout principal: `Column` con barra fija y dos zonas proporcionales
+### 5.1 Layout principal: se adapta a la orientación del teléfono
 
-[lib/screens/calculator_screen.dart, líneas 133-190](lib/screens/calculator_screen.dart#L133-L190)
+[lib/screens/calculator_screen.dart, líneas 132-177](lib/screens/calculator_screen.dart#L132-L177)
 
-```dart
-Scaffold(
-  body: SafeArea(
-    child: Column(
-      children: [
-        CalculatorToolbar(...),                         // alto fijo
-        Expanded(flex: 4, child: CalculatorDisplay(...)), // 4/9 del resto
-        Expanded(flex: 5, child: /* teclado */),          // 5/9 del resto
-      ],
-    ),
-  ),
-)
+```
+ VERTICAL (Column 4 : 5)            HORIZONTAL (Row 2 : 3)
+┌────────────────────┐        ┌──────────────────────────────────┐
+│ ⤢              ◐   │        │ ⤢               DEG            ◐ │
+│      historial     │        │  historial   │ C  (  )  ×        │
+│        285÷7       │        │              │ √  %  ⌫  ÷        │
+│   = 40.71428571    │        │    285÷7     │ 7  8  9  −        │
+├────────────────────┤        │ = 40.714...  │ 4  5  6  +        │
+│ C  (  )  ×         │        │              │ 1  2  3  =        │
+│ ...                │        │              │ ☰  0  .  =        │
+└────────────────────┘        └──────────────────────────────────┘
 ```
 
-- **`Scaffold`** ([línea 133](lib/screens/calculator_screen.dart#L133)): estructura base de una pantalla Material; su fondo cambia con el tema.
-- **`SafeArea`** ([línea 134](lib/screens/calculator_screen.dart#L134)): evita la barra de estado, el notch y la barra de navegación.
-- **`Column`** ([línea 136](lib/screens/calculator_screen.dart#L136)): de arriba abajo, como en el diseño: iconos, pantalla de resultados y teclado.
-- **`Expanded` con `flex`** ([líneas 145-146](lib/screens/calculator_screen.dart#L145-L146) y [154-155](lib/screens/calculator_screen.dart#L154-L155)): reparte el alto en proporción **4 : 5** en cualquier teléfono.
+- **`Scaffold`** ([línea 142](lib/screens/calculator_screen.dart#L142)): estructura base de una pantalla Material; su fondo cambia con el tema.
+- **`SafeArea`** ([línea 143](lib/screens/calculator_screen.dart#L143)): evita la barra de estado, el notch y la barra de navegación (también a los lados, en horizontal).
+- **`Column`** exterior ([línea 145](lib/screens/calculator_screen.dart#L145)): la barra de iconos arriba, con alto fijo, y debajo un `Expanded` con el resto de la pantalla.
+- **Detección de la orientación** ([línea 133](lib/screens/calculator_screen.dart#L133)): `MediaQuery.orientationOf(context)` indica si el teléfono está en vertical u horizontal. Flutter vuelve a ejecutar `build()` cuando el usuario gira el teléfono, así que el layout cambia solo.
+- **Vertical: `Column` con `flex` 4 : 5** ([líneas 166-169](lib/screens/calculator_screen.dart#L166-L169)): resultados arriba y teclado abajo, como en el diseño de referencia.
+- **Horizontal: `Row` con `flex` 2 : 3** ([líneas 159-163](lib/screens/calculator_screen.dart#L159-L163)): resultados a la izquierda y teclado a la derecha.
+
+**¿Por qué cambiar de layout en horizontal?** En horizontal el teléfono tiene poco alto (unos 360 dp). Si se mantuviera la `Column`, el teclado (6 filas) y el panel científico (3 filas más) quedarían debajo de la pantalla de resultados. Cada tecla mediría unos 20 dp, demasiado poco para pulsarla con el dedo. Al ponerlos **lado a lado** con un `Row`, el teclado aprovecha todo el alto y las teclas miden más de 40 dp. Se reutilizan los mismos widgets (`CalculatorDisplay`, `Keypad`, `ScientificPad`); solo cambia cómo se colocan.
 
 ### 5.2 Teclado: cuadrícula con una tecla de doble alto
 
@@ -163,18 +167,25 @@ Column
 
 ### 5.3 Panel científico: `LayoutBuilder` + `SizeTransition`
 
-[lib/screens/calculator_screen.dart, líneas 159-184](lib/screens/calculator_screen.dart#L159-L184)
+[lib/screens/calculator_screen.dart, método `_buildKeys`, líneas 185-217](lib/screens/calculator_screen.dart#L185-L217)
 
-- **`LayoutBuilder`** ([línea 159](lib/screens/calculator_screen.dart#L159)) da el alto real de la zona de teclas. El panel recibe **3/9** de ese alto ([línea 161](lib/screens/calculator_screen.dart#L161)): son 3 filas científicas más 6 del teclado, así que con el panel abierto todas las filas miden igual.
-- **`SizeTransition`** ([línea 166](lib/screens/calculator_screen.dart#L166)) anima el alto del panel de 0 a su tamaño completo (sección 6.1). El `Keypad` va en un `Expanded` ([línea 181](lib/screens/calculator_screen.dart#L181)), así que se encoge solo para dejarle sitio.
-- **`IgnorePointer`** ([línea 169](lib/screens/calculator_screen.dart#L169)) impide pulsar las teclas científicas mientras el panel está cerrado.
-- Dentro del panel, el mismo patrón `Column` → `Row` → `Expanded` ([scientific_pad.dart, líneas 35-52](lib/widgets/scientific_pad.dart#L35-L52)).
+| | Vertical | Horizontal |
+|---|---|---|
+| Dónde aparece el panel | Encima del teclado (`Column`) | A la izquierda del teclado (`Row`) |
+| Forma del panel | 3 filas × 4 teclas | 6 filas × 2 teclas (alineadas con las 6 filas del teclado) |
+| Tamaño que recibe | **3/9** del alto (3 filas + 6 del teclado) | **2/6** del ancho (2 columnas + 4 del teclado) |
+| Dirección de la animación | De arriba abajo | De izquierda a derecha |
+
+- **`LayoutBuilder`** ([línea 186](lib/screens/calculator_screen.dart#L186)) da el tamaño real de la zona de teclas. Con esa medida, el panel recibe la fracción justa ([líneas 204-206](lib/screens/calculator_screen.dart#L204-L206)) para que, al abrirlo, **todas las teclas midan igual** en las dos orientaciones.
+- **`SizeTransition`** ([línea 198](lib/screens/calculator_screen.dart#L198)) anima el tamaño del panel de 0 a completo (sección 6.1). Su eje cambia según la orientación ([línea 200](lib/screens/calculator_screen.dart#L200)): vertical u horizontal. El `Keypad` va en un `Expanded` ([línea 188](lib/screens/calculator_screen.dart#L188)), así que se encoge solo para dejarle sitio.
+- **`IgnorePointer`** ([línea 202](lib/screens/calculator_screen.dart#L202)) impide pulsar las teclas científicas mientras el panel está cerrado.
+- **`ScientificPad` reutilizable:** recibe el número de columnas (`columns`, [scientific_pad.dart, línea 22](lib/widgets/scientific_pad.dart#L22)) y reparte sus 12 teclas en filas con el mismo patrón `Column` → `Row` → `Expanded` ([líneas 34-56](lib/widgets/scientific_pad.dart#L34-L56)). El mismo widget sirve para las dos orientaciones.
 
 ### 5.4 Pantalla de resultados: historial que se desplaza y texto adaptable
 
 [lib/widgets/calculator_display.dart, líneas 34-74](lib/widgets/calculator_display.dart#L34-L74)
 
-- **`LayoutBuilder`** ([línea 34](lib/widgets/calculator_display.dart#L34)): si hay poco alto (teléfono en horizontal o panel abierto), usa letras más pequeñas ([línea 36](lib/widgets/calculator_display.dart#L36)).
+- **`LayoutBuilder`** ([línea 34](lib/widgets/calculator_display.dart#L34)): si hay poco alto (pantallas pequeñas o panel abierto), usa letras más pequeñas ([línea 36](lib/widgets/calculator_display.dart#L36)).
 - **`Column`** ([línea 52](lib/widgets/calculator_display.dart#L52)):
   - el **historial** va en un `Expanded` ([línea 56](lib/widgets/calculator_display.dart#L56)): ocupa el espacio que sobra y se desplaza;
   - debajo, la expresión, el resultado y un `Divider` ([línea 70](lib/widgets/calculator_display.dart#L70)), como en el diseño.
@@ -193,9 +204,9 @@ Una animación **explícita** la controla el programador con un `AnimationContro
 |---|---|
 | Se crea el controlador (450 ms) y una curva suave | [calculator_screen.dart, líneas 42-50](lib/screens/calculator_screen.dart#L42-L50) |
 | Al pulsar ⤢ se despliega (`forward`) o se repliega (`reverse`) | [líneas 61-68](lib/screens/calculator_screen.dart#L61-L68) |
-| `SizeTransition` hace crecer el alto del panel | [línea 166](lib/screens/calculator_screen.dart#L166) |
-| `AnimatedBuilder` redibuja las teclas en cada fotograma | [scientific_pad.dart, línea 33](lib/widgets/scientific_pad.dart#L33) |
-| **Cascada:** cada tecla empieza un poco después que la anterior (`Interval`) y aparece con `Opacity` + `Transform.scale` y un pequeño rebote (`easeOutBack`) | [scientific_pad.dart, líneas 60-76](lib/widgets/scientific_pad.dart#L60-L76) |
+| `SizeTransition` hace crecer el panel (alto en vertical, ancho en horizontal) | [línea 198](lib/screens/calculator_screen.dart#L198) |
+| `AnimatedBuilder` redibuja las teclas en cada fotograma | [scientific_pad.dart, línea 42](lib/widgets/scientific_pad.dart#L42) |
+| **Cascada:** cada tecla empieza un poco después que la anterior (`Interval`) y aparece con `Opacity` + `Transform.scale` y un pequeño rebote (`easeOutBack`) | [scientific_pad.dart, líneas 64-81](lib/widgets/scientific_pad.dart#L64-L81) |
 | Se libera el controlador | [calculator_screen.dart, líneas 54-59](lib/screens/calculator_screen.dart#L54-L59) |
 
 ### 6.2 Animaciones implícitas
@@ -273,14 +284,15 @@ La lógica está en [lib/logic/calculator_engine.dart](lib/logic/calculator_engi
 
 ```bash
 flutter analyze          # sin problemas
-flutter test             # 43 pruebas superadas
+flutter test             # 44 pruebas superadas
 flutter build apk --release
 ```
 
 - [test/calculator_engine_test.dart](test/calculator_engine_test.dart): 33 pruebas de la lógica (operaciones, prioridad, paréntesis, funciones científicas, errores, historial…).
-- [test/widget_test.dart](test/widget_test.dart): 10 pruebas de la interfaz, entre ellas:
+- [test/widget_test.dart](test/widget_test.dart): 11 pruebas de la interfaz, entre ellas:
   - el `=` mide dos filas ([línea 45](test/widget_test.dart#L45));
   - el panel se despliega con animación ([línea 85](test/widget_test.dart#L85));
   - el cambio de modo oscuro ([línea 124](test/widget_test.dart#L124));
-  - no hay desbordes en vertical ni en horizontal ([línea 158](test/widget_test.dart#L158)).
+  - en horizontal, los resultados quedan al lado del teclado, las teclas miden más de 40 dp y el panel se despliega hacia un lado ([línea 158](test/widget_test.dart#L158));
+  - no hay desbordes en vertical ni en horizontal ([línea 190](test/widget_test.dart#L190)).
 - **APK:** `build/app/outputs/flutter-apk/app-release.apk`. Para instalarlo, cópialo al teléfono, ábrelo y permite *instalar apps de origen desconocido*; o, con el teléfono conectado por USB, ejecuta `flutter install`.

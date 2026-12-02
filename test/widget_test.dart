@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_application_1/main.dart';
 import 'package:flutter_application_1/theme/app_theme.dart';
 import 'package:flutter_application_1/widgets/calc_button.dart';
+import 'package:flutter_application_1/widgets/calculator_display.dart';
 import 'package:flutter_application_1/widgets/keypad.dart';
 import 'package:flutter_application_1/widgets/scientific_pad.dart';
 
@@ -152,6 +153,37 @@ void main() {
     await tester.tap(find.text('= 42'));
     await tester.pumpAndSettle();
     expect(textOf(tester, 'display-expression'), '42');
+  });
+
+  testWidgets('en horizontal: resultados a la izquierda y teclas cómodas', (
+    tester,
+  ) async {
+    usePhone(tester, landscape: true);
+    await tester.pumpWidget(const CalculatorApp());
+
+    // La pantalla de resultados queda al lado del teclado, no encima.
+    final display = tester.getRect(find.byType(CalculatorDisplay));
+    final keypad = tester.getRect(find.byType(Keypad));
+    expect(display.right, lessThanOrEqualTo(keypad.left));
+    expect(display.height, closeTo(keypad.height, 1));
+
+    // Las teclas tienen un alto usable (antes quedaban de ~20 dp).
+    final seven = tester.getSize(find.widgetWithText(CalcButton, '7'));
+    expect(seven.height, greaterThan(40));
+
+    // El panel científico se despliega hacia un lado y sus teclas
+    // tienen el mismo tamaño que las del teclado.
+    expect(tester.getSize(find.byType(SizeTransition)).width, 0);
+    await tester.tap(find.byKey(const Key('scientific-toggle')));
+    await tester.pumpAndSettle();
+    final sin = tester.getSize(find.widgetWithText(CalcButton, 'sin'));
+    final sevenAfter = tester.getSize(find.widgetWithText(CalcButton, '7'));
+    expect(sin.height, closeTo(sevenAfter.height, 1));
+    expect(sin.width, closeTo(sevenAfter.width, 1));
+    expect(sevenAfter.height, closeTo(seven.height, 1));
+
+    await tapKeys(tester, ['sin', '9', '0', ')', '=']);
+    expect(textOf(tester, 'display-result'), '= 1');
   });
 
   for (final landscape in [false, true]) {

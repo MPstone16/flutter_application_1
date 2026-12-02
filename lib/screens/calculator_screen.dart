@@ -130,9 +130,18 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final display = CalculatorDisplay(
+      history: _engine.previousEntries,
+      expression: _engine.expression,
+      result: _engine.result,
+      isEvaluated: _engine.isEvaluated,
+    );
+
     return Scaffold(
       body: SafeArea(
-        // Layout principal: barra fija arriba y dos zonas proporcionales.
+        // Layout principal: barra fija arriba y, debajo, resultados y teclas.
         child: Column(
           children: [
             CalculatorToolbar(
@@ -143,50 +152,67 @@ class _CalculatorScreenState extends State<CalculatorScreen>
               onToggleTheme: widget.onToggleTheme,
             ),
             Expanded(
-              flex: 4,
-              child: CalculatorDisplay(
-                history: _engine.previousEntries,
-                expression: _engine.expression,
-                result: _engine.result,
-                isEvaluated: _engine.isEvaluated,
-              ),
-            ),
-            Expanded(
-              flex: 5,
-              // LayoutBuilder mide el alto de la zona de teclas para darle al
-              // panel científico el mismo alto por fila que el teclado:
-              // 3 filas del panel + 6 del teclado = 9 filas.
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final panelHeight = constraints.maxHeight * 3 / 9;
-                  return Column(
-                    children: [
-                      // SizeTransition despliega el panel de arriba abajo
-                      // haciendo crecer su alto de 0 a panelHeight.
-                      SizeTransition(
-                        sizeFactor: _panelAnimation,
-                        alignment: Alignment.topCenter,
-                        child: IgnorePointer(
-                          ignoring: !_showScientific,
-                          child: SizedBox(
-                            height: panelHeight,
-                            child: ScientificPad(
-                              animation: _panelController,
-                              isRadians: _engine.isRadians,
-                              onKeyPressed: _onKeyPressed,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(child: Keypad(onKeyPressed: _onKeyPressed)),
-                    ],
-                  );
-                },
-              ),
+              // Vertical: resultados arriba y teclas abajo (Column 4 : 5).
+              // Horizontal: no hay alto suficiente para apilarlos, así que
+              // se colocan lado a lado (Row 2 : 3).
+              child: isLandscape
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 2, child: display),
+                        Expanded(flex: 3, child: _buildKeys(isLandscape)),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        Expanded(flex: 4, child: display),
+                        Expanded(flex: 5, child: _buildKeys(isLandscape)),
+                      ],
+                    ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Teclado con el panel científico desplegable.
+  ///
+  /// LayoutBuilder mide la zona de teclas para que, con el panel abierto,
+  /// todas las teclas tengan el mismo tamaño:
+  /// - Vertical: el panel va encima (3 filas + 6 del teclado = 9 filas).
+  /// - Horizontal: el panel va a la izquierda (2 columnas + 4 = 6 columnas).
+  Widget _buildKeys(bool isLandscape) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final keypad = Expanded(child: Keypad(onKeyPressed: _onKeyPressed));
+        final pad = ScientificPad(
+          animation: _panelController,
+          isRadians: _engine.isRadians,
+          onKeyPressed: _onKeyPressed,
+          columns: isLandscape ? 2 : 4,
+        );
+        // SizeTransition despliega el panel haciendo crecer su tamaño de 0
+        // al total: de arriba abajo en vertical, de izquierda a derecha en
+        // horizontal. IgnorePointer evita pulsarlo mientras está cerrado.
+        final panel = SizeTransition(
+          sizeFactor: _panelAnimation,
+          axis: isLandscape ? Axis.horizontal : Axis.vertical,
+          alignment: isLandscape ? Alignment.centerLeft : Alignment.topCenter,
+          child: IgnorePointer(
+            ignoring: !_showScientific,
+            child: isLandscape
+                ? SizedBox(width: constraints.maxWidth * 2 / 6, child: pad)
+                : SizedBox(height: constraints.maxHeight * 3 / 9, child: pad),
+          ),
+        );
+        return isLandscape
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [panel, keypad],
+              )
+            : Column(children: [panel, keypad]);
+      },
     );
   }
 }
